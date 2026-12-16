@@ -1,33 +1,91 @@
-// Главный процесс Shard: окно, вкладки, модули, обновления.
-const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell } = require('electron');
+// Главный процесс Shard: окно, вкладки, внутренние страницы, модули, обновления.
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, protocol, session } = require('electron');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const modules = require('./modules');
+const settings = require('./settings');
 const updater = require('./updater');
 
 const TOOLBAR_HEIGHT = 84; // высота панели вкладок + адресной строки (см. ui/ui.css)
-const HOME_URL = 'https://www.google.com';
+const NEWTAB_URL = 'shard://newtab/';
+const SETTINGS_URL = 'shard://settings/';
+const PAGES_DIR = path.join(__dirname, 'pages');
+const PAGES = ['newtab', 'settings']; // внутренние страницы: shard://<имя>/ -> src/pages/<имя>/
+const MEMORY_CHECK_MS = 10000;
 
 let win = null;
 let editorWin = null;
-const tabs = new Map(); // id -> WebContentsView
+// id -> { view, lastActive, sleep }. Пока вкладка спит, view = null, а в sleep — адрес и история
+const tabs = new Map();
 let activeId = null;
 let nextId = 1;
 let lastUpdateStatus = { text: '' }; // чтобы панель показала статус, даже если загрузилась позже
 
+// shard:// ведёт себя как обычный https-сайт (до запуска приложения)
+protocol.registerSchemesAsPrivileged([{ scheme: 'shard', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+// ---------- Внутренние страницы shard:// ----------
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+
+function registerPages() {
+  protocol.handle('shard', async (req) => {
+    const notFound = () => new Response('Нет такой страницы', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    const { host, pathname } = new URL(req.url);
+    if (!PAGES.includes(host)) return notFound();
+    let rel = decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html';
+    let base = path.join(PAGES_DIR, host);
+    if (rel.startsWith('common/')) { // общие файлы доступны со всех страниц
+      base = path.join(PAGES_DIR, 'common');
+      rel = rel.slice('common/'.length);
+    }
+    const file = path.join(base, rel);
+    if (!file.startsWith(base + path.sep)) return notFound();
+    try {
+      const data = await fs.promises.readFile(file);
+      return new Response(data, {
+        headers: {
+          'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+          // чужой сайт не может встроить настройки к себе и подсунуть клик
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "frame-ancestors 'none'",
+        },
+      });
+    } catch {
+      return notFound();
+    }
+  });
+}
+
+const isShardUrl = (url) => url.startsWith('shard:');
+
+// Запрос пришёл с внутренней страницы (а не с сайта и не из рамки внутри неё)
+function fromShardPage(e) {
+  const frame = e.senderFrame;
+  return !!frame && !frame.parent && isShardUrl(frame.url);
+}
+
 // ---------- Вкладки ----------
 
-function createTab(url = HOME_URL) {
-  const id = nextId++;
+function startUrl() {
+  const s = settings.get();
+  return s.startPage === 'custom' && s.customUrl ? toUrl(s.customUrl) : NEWTAB_URL;
+}
+
+function makeView() {
   const view = new WebContentsView({
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(PAGES_DIR, 'preload.js') },
   });
-  tabs.set(id, view);
   const wc = view.webContents;
 
-  // Ссылки «в новом окне» открываем новой вкладкой
+  // Ссылки «в новом окне» открываем новой вкладкой. Сайтам внутренние страницы не открываем.
   wc.setWindowOpenHandler(({ url }) => {
-    createTab(url);
+    if (!isShardUrl(url) || isShardUrl(wc.getURL())) createTab(url);
     return { action: 'deny' };
+  });
+  wc.on('will-navigate', (e, url) => {
+    if (isShardUrl(url) && !isShardUrl(wc.getURL())) e.preventDefault();
   });
 
   // Модули со скриптами для страниц
@@ -36,31 +94,43 @@ function createTab(url = HOME_URL) {
   for (const ev of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'page-favicon-updated']) {
     wc.on(ev, () => sendTabs());
   }
+  return view;
+}
 
-  wc.loadURL(url);
+function createTab(url = startUrl()) {
+  const id = nextId++;
+  const view = makeView();
+  tabs.set(id, { view, lastActive: Date.now(), sleep: null });
+  view.webContents.loadURL(url);
   activateTab(id);
   return id;
 }
 
 function activateTab(id) {
-  const view = tabs.get(id);
-  if (!view) return;
-  if (activeId && tabs.has(activeId)) win.contentView.removeChildView(tabs.get(activeId));
+  const tab = tabs.get(id);
+  if (!tab) return;
+  const prev = tabs.get(activeId);
+  if (prev?.view) {
+    win.contentView.removeChildView(prev.view);
+    prev.lastActive = Date.now();
+  }
+  if (tab.sleep) wakeTab(tab);
   activeId = id;
-  win.contentView.addChildView(view);
+  tab.lastActive = Date.now();
+  win.contentView.addChildView(tab.view);
   layout();
-  view.webContents.focus();
+  tab.view.webContents.focus();
   sendTabs();
 }
 
 function closeTab(id) {
-  const view = tabs.get(id);
-  if (!view) return;
+  const tab = tabs.get(id);
+  if (!tab) return;
   const ids = [...tabs.keys()];
   const idx = ids.indexOf(id);
-  if (id === activeId) win.contentView.removeChildView(view);
+  if (id === activeId && tab.view) win.contentView.removeChildView(tab.view);
   tabs.delete(id);
-  view.webContents.close();
+  tab.view?.webContents.close();
   if (tabs.size === 0) return createTab();
   if (id === activeId) {
     activeId = null;
@@ -68,24 +138,56 @@ function closeTab(id) {
   } else sendTabs();
 }
 
+// Усыпить фоновую вкладку: закрываем страницу (освобождаем память), запоминаем адрес и историю
+function sleepTab(id) {
+  const tab = tabs.get(id);
+  if (!tab?.view || id === activeId) return;
+  const wc = tab.view.webContents;
+  const nh = wc.navigationHistory;
+  tab.sleep = { url: wc.getURL(), title: wc.getTitle(), entries: nh.getAllEntries(), index: nh.getActiveIndex() };
+  tab.view = null;
+  wc.close();
+  sendTabs();
+}
+
+// Разбудить: новая страница с той же историей (Назад/Вперёд и прокрутка сохраняются, где сайт позволяет)
+function wakeTab(tab) {
+  const { url, entries, index } = tab.sleep;
+  tab.sleep = null;
+  tab.view = makeView();
+  const wc = tab.view.webContents;
+  const load = () => wc.loadURL(url || startUrl());
+  if (entries.length) wc.navigationHistory.restore({ entries, index }).catch(load);
+  else load();
+}
+
 function activeWc() {
-  return activeId && tabs.get(activeId)?.webContents;
+  return tabs.get(activeId)?.view?.webContents;
 }
 
 function layout() {
-  if (!win || !activeId) return;
+  const view = tabs.get(activeId)?.view;
+  if (!win || !view) return;
   const [w, h] = win.getContentSize();
-  tabs.get(activeId).setBounds({ x: 0, y: TOOLBAR_HEIGHT, width: w, height: Math.max(0, h - TOOLBAR_HEIGHT) });
+  view.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width: w, height: Math.max(0, h - TOOLBAR_HEIGHT) });
 }
+
+// В адресной строке новая вкладка выглядит пустой
+const shownUrl = (url) => (url.startsWith(NEWTAB_URL) ? '' : url);
 
 function sendTabs() {
   if (!win || win.isDestroyed()) return;
-  const list = [...tabs.entries()].map(([id, v]) => {
-    const wc = v.webContents;
+  const list = [...tabs.entries()].map(([id, tab]) => {
+    if (tab.sleep) {
+      const { title, url } = tab.sleep;
+      return { id, title: title || url || 'Новая вкладка', url: shownUrl(url), sleeping: true, loading: false, canBack: false, canForward: false };
+    }
+    const wc = tab.view.webContents;
+    const url = wc.getURL();
     return {
       id,
-      title: wc.getTitle() || wc.getURL() || 'Новая вкладка',
-      url: wc.getURL(),
+      title: wc.getTitle() || url || 'Новая вкладка',
+      url: shownUrl(url),
       loading: wc.isLoading(),
       canBack: wc.navigationHistory.canGoBack(),
       canForward: wc.navigationHistory.canGoForward(),
@@ -94,13 +196,53 @@ function sendTabs() {
   win.webContents.send('tabs:update', { tabs: list, activeId });
 }
 
-// Адресная строка: URL или поиск
+// Адресная строка: URL или поиск выбранным поисковиком
 function toUrl(input) {
   const s = input.trim();
   if (/^[a-z]+:\/\//i.test(s) || s.startsWith('about:')) return s;
   if (!/\s/.test(s) && /^[^\s]+\.[^\s]{2,}/.test(s)) return 'https://' + s;
   if (/^localhost(:\d+)?/.test(s)) return 'http://' + s;
-  return 'https://www.google.com/search?q=' + encodeURIComponent(s);
+  return settings.ENGINES[settings.get().searchEngine].search + encodeURIComponent(s);
+}
+
+function openSettings() {
+  for (const [id, tab] of tabs) {
+    const url = tab.view ? tab.view.webContents.getURL() : tab.sleep.url;
+    if (url.startsWith(SETTINGS_URL)) return activateTab(id);
+  }
+  createTab(SETTINGS_URL);
+}
+
+// ---------- Ограничитель памяти ----------
+
+// Память всех процессов Shard, байты. На Windows — личная память процесса (как в диспетчере задач).
+function memoryUsage() {
+  const byPid = new Map();
+  let total = 0;
+  for (const m of app.getAppMetrics()) {
+    const bytes = (m.memory.privateBytes ?? m.memory.workingSetSize) * 1024;
+    byPid.set(m.pid, bytes);
+    total += bytes;
+  }
+  return { total, byPid };
+}
+
+// Больше лимита — усыпляем фоновые вкладки, начиная с давно не открытых. Вкладки со звуком не трогаем.
+function enforceMemoryLimit() {
+  const { enabled, limitGb } = settings.get().memory;
+  if (!enabled || !win) return;
+  const limit = limitGb * 1024 ** 3;
+  const { total, byPid } = memoryUsage();
+  if (total <= limit) return;
+  let excess = total - limit * 0.9; // с запасом, чтобы не усыплять по одной вкладке каждые 10 секунд
+  const candidates = [...tabs.entries()]
+    .filter(([id, t]) => id !== activeId && t.view && !t.view.webContents.isCurrentlyAudible())
+    .sort((a, b) => a[1].lastActive - b[1].lastActive);
+  for (const [id, t] of candidates) {
+    if (excess <= 0) break;
+    excess -= byPid.get(t.view.webContents.getOSProcessId()) || 0;
+    sleepTab(id);
+  }
 }
 
 // ---------- Окна ----------
@@ -158,6 +300,7 @@ function setupMenu() {
         { label: 'Вперёд', accelerator: 'Alt+Right', click: () => activeWc()?.navigationHistory.goForward() },
         { label: 'Инструменты разработчика', accelerator: 'F12', click: () => activeWc()?.toggleDevTools() },
         { label: 'Модули', accelerator: 'CmdOrCtrl+Shift+M', click: openEditor },
+        { label: 'Настройки', accelerator: 'CmdOrCtrl+,', click: openSettings },
         { type: 'separator' },
         { role: 'quit', label: 'Выход' },
       ],
@@ -174,7 +317,7 @@ function setupMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-// ---------- IPC ----------
+// ---------- IPC: панель и редактор ----------
 
 ipcMain.on('tab:new', () => createTab());
 ipcMain.on('tab:close', (_e, id) => closeTab(id));
@@ -186,6 +329,7 @@ ipcMain.on('nav:reload', () => activeWc()?.reload());
 ipcMain.on('update:install', () => updater.install());
 ipcMain.on('ui:menu', () => {
   Menu.buildFromTemplate([
+    { label: '⚙ Настройки', accelerator: 'CmdOrCtrl+,', click: openSettings },
     { label: '🧩 Модули', accelerator: 'CmdOrCtrl+Shift+M', click: openEditor },
     { label: '⬇ Проверить обновления', click: () => updater.check(true) },
     { label: 'Папка модулей', click: () => shell.openPath(modules.dir()) },
@@ -212,6 +356,68 @@ ipcMain.handle('modules:delete', (_e, id) => {
 ipcMain.on('modules:open-folder', () => shell.openPath(modules.dir()));
 ipcMain.on('modules:reload-tab', () => activeWc()?.reload());
 
+// Цвет акцента и прочее для панели, редактора и внутренних страниц — при их загрузке
+const isWindow = (w, e) => !!w && !w.isDestroyed() && w.webContents.id === e.sender.id;
+ipcMain.on('settings:get-sync', (e) => {
+  e.returnValue = isWindow(win, e) || isWindow(editorWin, e) || fromShardPage(e) ? settings.get() : null;
+});
+
+// ---------- IPC: внутренние страницы shard:// ----------
+
+function pageHandle(channel, fn) {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (!fromShardPage(e)) throw new Error('Доступно только страницам Shard');
+    return fn(e, ...args);
+  });
+}
+function pageOn(channel, fn) {
+  ipcMain.on(channel, (e, ...args) => {
+    if (fromShardPage(e)) fn(e, ...args);
+  });
+}
+
+pageHandle('page:info', () => ({
+  settings: settings.get(),
+  engines: Object.fromEntries(Object.entries(settings.ENGINES).map(([id, en]) => [id, { name: en.name, where: en.where }])),
+  version: app.getVersion(),
+  totalRamGb: os.totalmem() / 1024 ** 3,
+}));
+pageHandle('page:settings:set', (_e, patch) => settings.set(patch && typeof patch === 'object' ? patch : {}));
+pageOn('page:go', (e, text) => {
+  if (typeof text === 'string' && text.trim()) e.sender.loadURL(toUrl(text));
+});
+pageHandle('page:modules', () => modules.list().map(({ id, name, enabled, matches, buttonLabel }) => ({ id, name, enabled, matches, buttonLabel })));
+pageHandle('page:modules:toggle', (_e, id, enabled) => {
+  const mod = modules.list().find((m) => m.id === id);
+  if (!mod) return;
+  modules.save({ ...mod, enabled: enabled === true });
+  sendButtons();
+});
+pageOn('page:modules:editor', () => openEditor());
+pageOn('page:modules:folder', () => shell.openPath(modules.dir()));
+pageHandle('page:data:clear', async (_e, what) => {
+  const ses = session.defaultSession;
+  if (what?.cookies) {
+    await ses.clearStorageData(); // куки, localStorage, базы сайтов, service worker'ы
+    await ses.clearAuthCache();
+  }
+  if (what?.cache) await ses.clearCache();
+});
+pageHandle('page:memory', () => ({
+  usedGb: memoryUsage().total / 1024 ** 3,
+  sleeping: [...tabs.values()].filter((t) => t.sleep).length,
+}));
+
+// Настройки поменялись — сообщаем всем, кто показывает цвет или поисковик
+settings.onChange((s) => {
+  const targets = [win, editorWin].filter((w) => w && !w.isDestroyed()).map((w) => w.webContents);
+  for (const tab of tabs.values()) {
+    if (tab.view && isShardUrl(tab.view.webContents.getURL())) targets.push(tab.view.webContents);
+  }
+  for (const wc of targets) wc.send('settings:changed', s);
+  enforceMemoryLimit();
+});
+
 // ---------- Запуск ----------
 
 if (!app.requestSingleInstanceLock()) {
@@ -226,8 +432,11 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     modules.init(app.getPath('userData'));
+    settings.init(app.getPath('userData'));
+    registerPages();
     setupMenu();
     createWindow();
+    setInterval(enforceMemoryLimit, MEMORY_CHECK_MS);
     updater.init(() => win, (status) => {
       lastUpdateStatus = status;
       win?.webContents.send('update:status', status);

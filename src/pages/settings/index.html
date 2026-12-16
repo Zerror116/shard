@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Настройки</title>
+  <link rel="icon" href="common/logo.svg">
+  <link rel="stylesheet" href="common/base.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <aside>
+    <div class="brand"><img src="common/logo.svg" alt=""><span>Настройки</span></div>
+    <nav>
+      <a href="#main"><i>⚙</i>Основные</a>
+      <a href="#look"><i>🎨</i>Внешний вид</a>
+      <a href="#modules"><i>🧩</i>Модули</a>
+      <a href="#memory"><i>⚡</i>Ограничитель памяти</a>
+      <a href="#data"><i>🧹</i>Данные</a>
+    </nav>
+    <div id="version" class="version"></div>
+  </aside>
+
+  <main>
+    <section id="main">
+      <h2>Основные</h2>
+      <div class="card">
+        <h3>Поисковик</h3>
+        <p class="hint">Им ищут адресная строка и новая вкладка.</p>
+        <div id="engines" class="tiles"></div>
+      </div>
+      <div class="card">
+        <h3>Новая вкладка и запуск</h3>
+        <p class="hint">Что открывать в новой вкладке и при запуске Shard.</p>
+        <label class="radio"><input type="radio" name="start" value="newtab"><span></span>Страница Shard с поиском</label>
+        <label class="radio"><input type="radio" name="start" value="custom"><span></span>Свой адрес</label>
+        <input id="custom-url" class="text" type="text" spellcheck="false" placeholder="например, youtube.com">
+      </div>
+    </section>
+
+    <section id="look">
+      <h2>Внешний вид</h2>
+      <div class="card">
+        <h3>Цвет акцента</h3>
+        <p class="hint">Кнопки, активная вкладка, полоски и рамки — по всему браузеру.</p>
+        <div id="swatches" class="swatches"></div>
+      </div>
+    </section>
+
+    <section id="modules">
+      <h2>Модули</h2>
+      <div class="card">
+        <div id="module-list" class="list"></div>
+        <div class="buttons">
+          <button id="open-editor" class="btn accent">Открыть редактор</button>
+          <button id="open-folder" class="btn">Папка модулей</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="memory">
+      <h2>Ограничитель памяти</h2>
+      <div class="card">
+        <div class="row">
+          <div>
+            <h3>Ограничить память</h3>
+            <p class="hint">Если Shard займёт больше лимита, фоновые вкладки засыпают — начиная с давно не открытых. Вкладки со звуком не трогаем. Уснувшая вкладка помечена 💤 и загрузится заново, когда на неё нажмёшь.</p>
+          </div>
+          <label class="switch"><input id="mem-on" type="checkbox"><span></span></label>
+        </div>
+        <div class="meter"><div id="mem-fill"></div><div id="mem-mark"></div></div>
+        <div id="mem-text" class="hint"></div>
+        <div class="row limit">
+          <span>Лимит</span>
+          <input id="mem-limit" type="range" min="0.5" max="16" step="0.5">
+          <b id="mem-value"></b>
+        </div>
+      </div>
+    </section>
+
+    <section id="data">
+      <h2>Данные</h2>
+      <div class="card">
+        <h3>Очистка</h3>
+        <label class="check"><input id="clear-cookies" type="checkbox" checked><span></span>Куки и данные сайтов <em>— выйдешь из аккаунтов на сайтах</em></label>
+        <label class="check"><input id="clear-cache" type="checkbox" checked><span></span>Кэш <em>— сохранённые картинки и файлы сайтов</em></label>
+        <div class="buttons">
+          <button id="clear" class="btn danger">Очистить</button>
+          <span id="clear-status" class="hint"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="settings.js"></script>
+</body>
+</html>

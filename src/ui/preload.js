@@ -1,5 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Цвет акцента из настроек: сразу при загрузке и при каждой смене
+const applyAccent = (s) => s && document.documentElement.style.setProperty('--accent', s.accent);
+const initialSettings = ipcRenderer.sendSync('settings:get-sync');
+window.addEventListener('DOMContentLoaded', () => applyAccent(initialSettings));
+ipcRenderer.on('settings:changed', (_e, s) => applyAccent(s));
+
 contextBridge.exposeInMainWorld('shard', {
   newTab: () => ipcRenderer.send('tab:new'),
   closeTab: (id) => ipcRenderer.send('tab:close', id),

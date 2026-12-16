@@ -1,0 +1,19 @@
+/* Общие стили внутренних страниц Shard. --accent подставляет браузер из настроек. */
+:root {
+  --bg: #16171b;
+  --bg1: #1e1f24;
+  --bg2: #2a2b32;
+  --bg3: #35363e;
+  --line: #2f3038;
+  --text: #e8e8ee;
+  --muted: #9a9aa6;
+  --dim: #5c5d68;
+  --accent: #7c5cff;
+  --danger: #ff6b6b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px "Segoe UI", system-ui, sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+input { font: inherit; color: inherit; }
+::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }

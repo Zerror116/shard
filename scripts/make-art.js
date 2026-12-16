@@ -3,6 +3,7 @@
 //   build/setup/setup.ico     — значок установщика Shard-Setup.exe: кристалл со стрелкой «скачать»
 //   build/setup/logo-N.bmp    — кристалл на тёмном фоне для окна установщика (под разные масштабы экрана)
 //   build/setup/preview.png, setup-preview.png — превью значков
+//   src/pages/common/logo.svg — кристалл для внутренних страниц (новая вкладка, настройки)
 // Запуск: node scripts/make-art.js
 const fs = require('fs');
 const path = require('path');
@@ -162,4 +163,17 @@ writePng(path.join(setupDir, 'preview.png'), 256, render(256, 'icon'));
 writePng(path.join(setupDir, 'setup-preview.png'), 256, render(256, 'setup'));
 writePng(path.join(setupDir, 'setup-preview-32.png'), 32, render(32, 'setup'));
 writePng(path.join(setupDir, 'logo-preview.png'), 192, render(192, 'logo'));
+// Тот же кристалл векторами
+{
+  const list = crystal(), pts = list.flatMap((s) => s.poly);
+  const pad = 4, xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad;
+  const w = Math.ceil(Math.max(...xs)) + pad - x0, h = Math.ceil(Math.max(...ys)) + pad - y0;
+  const toHex = (c) => '#' + c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
+  const polys = list.map((s) => `  <polygon fill="${toHex(s.color)}" points="${s.poly.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/>`);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}">\n${polys.join('\n')}\n</svg>\n`;
+  const out = path.join(ROOT, 'src', 'pages', 'common');
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'logo.svg'), svg);
+}
 console.log('Графика готова');

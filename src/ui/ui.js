@@ -22,8 +22,8 @@ shard.onTabs(({ tabs, activeId }) => {
   box.replaceChildren();
   for (const t of tabs) {
     const el = document.createElement('div');
-    el.className = 'tab' + (t.id === activeId ? ' active' : '') + (t.loading ? ' loading' : '');
-    el.title = t.title;
+    el.className = 'tab' + (t.id === activeId ? ' active' : '') + (t.loading ? ' loading' : '') + (t.sleeping ? ' sleeping' : '');
+    el.title = t.sleeping ? t.title + ' — спит, нажми, чтобы открыть' : t.title;
     const title = document.createElement('span');
     title.className = 'title';
     title.textContent = t.title;

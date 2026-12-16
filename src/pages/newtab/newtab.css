@@ -1,0 +1,26 @@
+body {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 46%),
+    var(--bg);
+}
+main { width: min(620px, 90vw); margin-top: -8vh; display: flex; flex-direction: column; align-items: center; }
+.logo { height: 92px; filter: drop-shadow(0 0 24px color-mix(in srgb, var(--accent) 45%, transparent)); }
+h1 { margin: 14px 0 30px; font-size: 34px; font-weight: 700; letter-spacing: 0.5px; }
+form { width: 100%; }
+#q {
+  width: 100%;
+  height: 54px;
+  padding: 0 24px;
+  border: 1px solid var(--line);
+  border-radius: 27px;
+  background: var(--bg2);
+  font-size: 17px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+#q::placeholder { color: var(--muted); }
+#q:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
