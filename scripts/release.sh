@@ -1,5 +1,7 @@
 #!/bin/bash
-# Выпуск новой версии Shard с мака: собирает установщик, проверяет его и выкладывает на GitHub.
+# Выпуск новой версии Shard с мака: собирает установщики, проверяет их и выкладывает на GitHub.
+#   Shard-Setup.exe          — красивый установщик для первой установки (ссылка всегда на последнюю версию)
+#   Shard-Update-X.Y.Z.exe   — тихий установщик, его скачивают обновления (указан в latest.yml)
 # Использование: npm run release 0.3.5 "Что нового"
 set -e
 cd "$(dirname "$0")/.."
@@ -21,12 +23,16 @@ npm version "$VERSION" --no-git-tag-version --allow-same-version
 rm -rf dist
 npx electron-builder --win --x64
 
-# Не выкладываем битый установщик
-python3 -I scripts/check-installer.py "dist/Shard-Setup-$VERSION.exe"
+# Красивый установщик для первой установки
+bash scripts/build-setup.sh "$VERSION"
+
+# Не выкладываем битые установщики
+python3 -I scripts/check-installer.py "dist/Shard-Update-$VERSION.exe"
+python3 -I scripts/check-installer.py --plain dist/Shard-Setup.exe
 
 git add -A
 git commit -m "Версия $VERSION"
 git push
-gh release create "v$VERSION" "dist/Shard-Setup-$VERSION.exe" "dist/Shard-Setup-$VERSION.exe.blockmap" dist/latest.yml \
+gh release create "v$VERSION" dist/Shard-Setup.exe "dist/Shard-Update-$VERSION.exe" "dist/Shard-Update-$VERSION.exe.blockmap" dist/latest.yml \
   --title "Shard $VERSION" --notes "$NOTES"
 echo "Готово: Shard $VERSION выложен. ПК обновится при следующем запуске браузера."

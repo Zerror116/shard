@@ -6,7 +6,8 @@ Windows при запуске NSIS-файла сверяет контрольн�
 Сборка на маке может выдать битый файл удаления (если у установщика и удаления разные значки),
 поэтому перед выпуском проверяем оба файла.
 
-Использование: python3 scripts/check-installer.py dist/Shard-Setup-X.Y.Z.exe
+Использование: python3 scripts/check-installer.py dist/Shard-Update-X.Y.Z.exe
+               python3 scripts/check-installer.py --plain dist/Shard-Setup.exe   (только CRC, без файла удаления)
 Нужен 7-Zip: brew install sevenzip (команда 7zz).
 """
 import os
@@ -33,10 +34,13 @@ def nsis_crc_ok(path):
 
 
 def main():
-    installer = sys.argv[1]
+    plain = "--plain" in sys.argv
+    installer = [a for a in sys.argv[1:] if a != "--plain"][0]
     ok, info = nsis_crc_ok(installer)
     print(("OK    " if ok else "БИТЫЙ ") + os.path.basename(installer) + "  " + info)
     all_ok = ok
+    if plain:
+        return 0 if all_ok else 1
 
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["7zz", "x", "-y", "-o" + tmp, installer, "$R0/*"], check=True, stdout=subprocess.DEVNULL)

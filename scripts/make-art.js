@@ -1,0 +1,142 @@
+// Рисует графику Shard без сторонних библиотек:
+//   build/icon.ico            — значок приложения и установщика (7 размеров)
+//   build/setup/logo-N.bmp    — кристалл на тёмном фоне для окна установщика (под разные масштабы экрана)
+//   build/setup/preview.png   — превью значка
+// Запуск: node scripts/make-art.js
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+
+const ROOT = path.join(__dirname, '..');
+const BG = [0x1e, 0x1f, 0x24]; // фон окна установщика, как у браузера
+
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), 255];
+
+// Кристалл-осколок в системе координат 256x256
+function crystal() {
+  const rot = (deg, cx, cy, pts) => {
+    const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+    return pts.map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);
+  };
+  const top = [0, -100], UR = [40, -38], LR = [30, 72], bot = [0, 104], LL = [-30, 72], UL = [-40, -38];
+  const r1 = [6, -38], r2 = [3, 72];
+  const big = (pts) => rot(22, 140, 124, pts);
+  const small = (pts) => rot(-18, 70, 186, pts);
+  return [
+    { poly: big([top, UL, LL, bot, r2, r1]), color: hex('#5b3fd6') },
+    { poly: big([top, r1, r2, bot, LR, UR]), color: hex('#8f74ff') },
+    { poly: big([top, UR, r1]), color: hex('#c9bbff') },
+    { poly: big([UL, r1, r2, LL]), color: hex('#6d52e8') },
+    { poly: small([[0, -34], [14, 0], [0, 30], [-14, 0]]), color: hex('#8f74ff') },
+    { poly: small([[0, -34], [14, 0], [0, 0]]), color: hex('#c9bbff') },
+  ];
+}
+
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function inRoundRect(x, y, size, r) {
+  const cx = Math.min(Math.max(x, r), size - r), cy = Math.min(Math.max(y, r), size - r);
+  return (x - cx) ** 2 + (y - cy) ** 2 <= r * r && x >= 0 && y >= 0 && x <= size && y <= size;
+}
+
+// mode 'icon': кристалл на скруглённом квадрате, прозрачные углы
+// mode 'logo': кристалл с мягким свечением на сплошном фоне BG (для BMP без прозрачности)
+function render(size, mode) {
+  const S = 4, k = 256 / size, list = crystal();
+  const px = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
+        const X = (x + (sx + 0.5) / S) * k, Y = (y + (sy + 0.5) / S) * k;
+        let c = null;
+        if (mode === 'icon') {
+          if (inRoundRect(X, Y, 256, 58)) {
+            const t = Y / 256;
+            c = [Math.round(0x2c * (1 - t) + 0x14 * t), Math.round(0x26 * (1 - t) + 0x12 * t), Math.round(0x48 * (1 - t) + 0x22 * t), 255];
+          }
+        } else {
+          // свечение: фиолетовый, тающий к краям
+          const d = Math.hypot(X - 128, Y - 128) / 128;
+          const glow = Math.max(0, 1 - d) ** 2 * 0.35;
+          c = [Math.round(BG[0] + (0x7c - BG[0]) * glow), Math.round(BG[1] + (0x5c - BG[1]) * glow), Math.round(BG[2] + (0xff - BG[2]) * glow), 255];
+        }
+        for (const s of list) if (inPoly(X, Y, s.poly)) c = s.color;
+        if (c) { r += c[0] * c[3]; g += c[1] * c[3]; b += c[2] * c[3]; a += c[3]; }
+      }
+      const i = (y * size + x) * 4, n = S * S;
+      px[i] = a ? Math.round(r / a) : 0; px[i + 1] = a ? Math.round(g / a) : 0; px[i + 2] = a ? Math.round(b / a) : 0; px[i + 3] = Math.round(a / n);
+    }
+  }
+  return px; // RGBA сверху вниз
+}
+
+// Кадр ICO в формате BMP (32 бита с прозрачностью)
+function icoFrame(size, rgba) {
+  const header = Buffer.alloc(40);
+  header.writeUInt32LE(40, 0); header.writeInt32LE(size, 4); header.writeInt32LE(size * 2, 8);
+  header.writeUInt16LE(1, 12); header.writeUInt16LE(32, 14); header.writeUInt32LE(size * size * 4, 20);
+  const pixels = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const s = (y * size + x) * 4, d = ((size - 1 - y) * size + x) * 4;
+    pixels[d] = rgba[s + 2]; pixels[d + 1] = rgba[s + 1]; pixels[d + 2] = rgba[s]; pixels[d + 3] = rgba[s + 3];
+  }
+  return Buffer.concat([header, pixels, Buffer.alloc(Math.ceil(size / 32) * 4 * size)]);
+}
+
+function writeIco(file, sizes) {
+  const images = sizes.map((s) => icoFrame(s, render(s, 'icon')));
+  const dir = Buffer.alloc(6); dir.writeUInt16LE(1, 2); dir.writeUInt16LE(sizes.length, 4);
+  let offset = 6 + 16 * sizes.length;
+  const entries = sizes.map((s, i) => {
+    const e = Buffer.alloc(16);
+    e[0] = s === 256 ? 0 : s; e[1] = s === 256 ? 0 : s; e.writeUInt16LE(1, 4); e.writeUInt16LE(32, 6);
+    e.writeUInt32LE(images[i].length, 8); e.writeUInt32LE(offset, 12); offset += images[i].length;
+    return e;
+  });
+  fs.writeFileSync(file, Buffer.concat([dir, ...entries, ...images]));
+}
+
+// Обычный 24-битный BMP (для окна установщика)
+function writeBmp(file, size, rgba) {
+  const row = Math.ceil((size * 3) / 4) * 4;
+  const data = Buffer.alloc(row * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const s = (y * size + x) * 4, d = (size - 1 - y) * row + x * 3;
+    data[d] = rgba[s + 2]; data[d + 1] = rgba[s + 1]; data[d + 2] = rgba[s];
+  }
+  const head = Buffer.alloc(54);
+  head.write('BM', 0); head.writeUInt32LE(54 + data.length, 2); head.writeUInt32LE(54, 10);
+  head.writeUInt32LE(40, 14); head.writeInt32LE(size, 18); head.writeInt32LE(size, 22);
+  head.writeUInt16LE(1, 26); head.writeUInt16LE(24, 28); head.writeUInt32LE(data.length, 34);
+  fs.writeFileSync(file, Buffer.concat([head, data]));
+}
+
+function writePng(file, size, rgba) {
+  const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = table[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const raw = Buffer.alloc((size * 4 + 1) * size);
+  for (let y = 0; y < size; y++) rgba.copy(raw, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
+}
+
+const setupDir = path.join(ROOT, 'build', 'setup');
+fs.mkdirSync(setupDir, { recursive: true });
+writeIco(path.join(ROOT, 'build', 'icon.ico'), [16, 24, 32, 48, 64, 128, 256]);
+// Логотип 96 логических пикселей для масштабов экрана 100/125/150/175/200%
+for (const scale of [100, 125, 150, 175, 200]) {
+  const size = Math.round((96 * scale) / 100);
+  writeBmp(path.join(setupDir, `logo-${scale}.bmp`), size, render(size, 'logo'));
+}
+writePng(path.join(setupDir, 'preview.png'), 256, render(256, 'icon'));
+writePng(path.join(setupDir, 'logo-preview.png'), 192, render(192, 'logo'));
+console.log('Графика готова');

@@ -8,7 +8,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "build:win": "electron-builder --win --x64",
+    "build:win": "electron-builder --win --x64 && bash scripts/build-setup.sh $npm_package_version",
     "release:win": "electron-builder --win --x64 --publish always",
     "release": "bash scripts/release.sh"
   },
@@ -40,7 +40,7 @@
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
-      "artifactName": "Shard-Setup-${version}.${ext}",
+      "artifactName": "Shard-Update-${version}.${ext}",
       "include": "build/installer.nsh"
     },
     "publish": [

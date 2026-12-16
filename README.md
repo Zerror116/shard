@@ -20,10 +20,17 @@ npm start
 
 ## Установщик для Windows
 
+Скачать последнюю версию: https://github.com/Zerror116/shard/releases/latest/download/Shard-Setup.exe
+
+Собрать на маке:
 ```bash
 npm run build:win
 ```
-Готовый файл: `dist/Shard-Setup-<версия>.exe`.
+Получается два файла в `dist/`:
+- `Shard-Setup.exe` — установщик для людей: тёмное окно в стиле Shard с кнопкой «Установить» (`build/setup/setup.nsi`, макет — `build/setup/mockup.html`);
+- `Shard-Update-<версия>.exe` — тихий установщик electron-builder: его запускает Shard-Setup.exe, и его же скачивают обновления.
+
+Значок и картинки рисует `node scripts/make-art.js`.
 
 ## Выпуск обновления
 
