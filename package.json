@@ -37,9 +37,9 @@
       ]
     },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "runAfterFinish": true,
       "artifactName": "Shard-Setup-${version}.${ext}"
     },
     "publish": [
