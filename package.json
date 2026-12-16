@@ -45,7 +45,8 @@
       {
         "provider": "github",
         "owner": "Zerror116",
-        "repo": "shard"
+        "repo": "shard",
+        "releaseType": "release"
       }
     ]
   }
