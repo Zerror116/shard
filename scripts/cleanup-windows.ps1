@@ -1,4 +1,4 @@
-﻿# Полное удаление сломанной установки Shard на Windows (если обычное удаление не работает).
+# Полное удаление сломанной установки Shard на Windows (если обычное удаление не работает).
 # Модули и настройки (%APPDATA%\Shard) НЕ трогает.
 # Запуск в PowerShell:  irm https://raw.githubusercontent.com/Zerror116/shard/main/scripts/cleanup-windows.ps1 | iex
 
