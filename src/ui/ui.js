@@ -56,4 +56,10 @@ shard.onButtons((buttons) => {
   }
 });
 
-shard.onUpdateStatus((text) => { $('update-status').textContent = text; });
+const updateBtn = $('update-status');
+updateBtn.onclick = () => { if (updateBtn.classList.contains('ready')) shard.installUpdate(); };
+shard.onUpdateStatus(({ text, ready }) => {
+  updateBtn.textContent = text;
+  updateBtn.hidden = !text;
+  updateBtn.classList.toggle('ready', !!ready);
+});

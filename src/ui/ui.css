@@ -27,7 +27,9 @@ button:disabled { color: #55555f; cursor: default; }
 #address-form { flex: 1; }
 #address { width: 100%; height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: 17px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; outline: none; }
 #address:focus { border-color: var(--accent); }
-#update-status { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#update-status { height: 30px; padding: 0 10px; color: var(--muted); font-size: 12px; white-space: nowrap; cursor: default; }
+#update-status.ready { background: var(--accent); color: #fff; cursor: pointer; }
+#update-status.ready:hover { background: var(--accent); filter: brightness(1.15); }
 #module-buttons { display: flex; gap: 2px; }
 #module-buttons button { height: 34px; min-width: 34px; padding: 0 8px; font-size: 15px; }
 

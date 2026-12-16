@@ -1,7 +1,7 @@
 {
   "name": "shard",
   "productName": "Shard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shard — браузер, который собирается из модулей-осколков",
   "main": "src/main.js",
   "author": "Zerror116",

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('shard', {
   runButton: (id) => ipcRenderer.send('modules:run-button', id),
   onTabs: (cb) => ipcRenderer.on('tabs:update', (_e, data) => cb(data)),
   onButtons: (cb) => ipcRenderer.on('modules:buttons', (_e, data) => cb(data)),
-  onUpdateStatus: (cb) => ipcRenderer.on('update:status', (_e, text) => cb(text)),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  onUpdateStatus: (cb) => ipcRenderer.on('update:status', (_e, status) => cb(status)),
   onFocusAddress: (cb) => ipcRenderer.on('ui:focus-address', () => cb()),
 });

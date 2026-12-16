@@ -1,4 +1,6 @@
 // Автообновление: берёт новые версии из GitHub Releases (Zerror116/shard).
+// Проверяет при запуске, скачивает в фоне и показывает кнопку «Перезапустить и обновить».
+// Если кнопку не нажать — обновление поставится при закрытии браузера.
 // Работает только в установленной версии (не при `npm start`).
 const { app, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
@@ -6,43 +8,35 @@ const { autoUpdater } = require('electron-updater');
 let getWin = () => null;
 let report = () => {};
 let manual = false;
+let ready = false;
 
 function init(windowGetter, statusReporter) {
   getWin = windowGetter;
-  report = statusReporter;
+  report = statusReporter; // report({ text, ready })
   if (!app.isPackaged) return;
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
 
-  autoUpdater.on('checking-for-update', () => report('Проверяю обновления…'));
   autoUpdater.on('update-not-available', () => {
-    report('');
+    report({ text: '' });
     if (manual) dialog.showMessageBox(getWin(), { message: `У тебя последняя версия (${app.getVersion()}).` });
     manual = false;
   });
-  autoUpdater.on('update-available', (info) => report(`Скачиваю версию ${info.version}…`));
-  autoUpdater.on('download-progress', (p) => report(`Обновление: ${Math.round(p.percent)}%`));
+  autoUpdater.on('update-available', (info) => report({ text: `Доступно обновление ${info.version} — скачиваю…` }));
+  autoUpdater.on('download-progress', (p) => report({ text: `Скачиваю обновление: ${Math.round(p.percent)}%` }));
   autoUpdater.on('error', (err) => {
-    report('');
+    report({ text: '' });
     if (manual) dialog.showMessageBox(getWin(), { type: 'error', message: 'Не удалось проверить обновления', detail: String(err?.message || err) });
     manual = false;
   });
-  autoUpdater.on('update-downloaded', async (info) => {
-    report(`Версия ${info.version} готова`);
+  autoUpdater.on('update-downloaded', (info) => {
+    ready = true;
     manual = false;
-    const { response } = await dialog.showMessageBox(getWin(), {
-      type: 'info',
-      buttons: ['Перезапустить сейчас', 'Позже'],
-      defaultId: 0,
-      message: `Скачана новая версия Shard ${info.version}`,
-      detail: 'Перезапустить браузер и установить её? Если выбрать «Позже», обновление поставится при следующем закрытии.',
-    });
-    if (response === 0) autoUpdater.quitAndInstall();
+    report({ text: `⟳ Перезапустить и обновить до ${info.version}`, ready: true });
   });
 
   check(false);
-  setInterval(() => check(false), 4 * 60 * 60 * 1000); // каждые 4 часа
 }
 
 function check(isManual) {
@@ -50,8 +44,14 @@ function check(isManual) {
     if (isManual) dialog.showMessageBox(getWin(), { message: 'Обновления работают только в установленной версии Shard.' });
     return;
   }
+  if (ready) return install();
   manual = isManual;
   autoUpdater.checkForUpdates().catch(() => {});
 }
 
-module.exports = { init, check };
+// Тихая установка и запуск новой версии
+function install() {
+  if (ready) autoUpdater.quitAndInstall(true, true);
+}
+
+module.exports = { init, check, install };

@@ -12,6 +12,7 @@ let editorWin = null;
 const tabs = new Map(); // id -> WebContentsView
 let activeId = null;
 let nextId = 1;
+let lastUpdateStatus = { text: '' }; // чтобы панель показала статус, даже если загрузилась позже
 
 // ---------- Вкладки ----------
 
@@ -118,6 +119,7 @@ function createWindow() {
   win.webContents.once('did-finish-load', () => {
     createTab();
     sendButtons();
+    win.webContents.send('update:status', lastUpdateStatus);
   });
   win.on('closed', () => {
     win = null;
@@ -181,6 +183,7 @@ ipcMain.on('nav:go', (_e, input) => activeWc()?.loadURL(toUrl(input)));
 ipcMain.on('nav:back', () => activeWc()?.navigationHistory.goBack());
 ipcMain.on('nav:forward', () => activeWc()?.navigationHistory.goForward());
 ipcMain.on('nav:reload', () => activeWc()?.reload());
+ipcMain.on('update:install', () => updater.install());
 ipcMain.on('ui:menu', () => {
   Menu.buildFromTemplate([
     { label: '🧩 Модули', accelerator: 'CmdOrCtrl+Shift+M', click: openEditor },
@@ -225,7 +228,10 @@ if (!app.requestSingleInstanceLock()) {
     modules.init(app.getPath('userData'));
     setupMenu();
     createWindow();
-    updater.init(() => win, (status) => win?.webContents.send('update:status', status));
+    updater.init(() => win, (status) => {
+      lastUpdateStatus = status;
+      win?.webContents.send('update:status', status);
+    });
   });
 
   app.on('window-all-closed', () => app.quit());
