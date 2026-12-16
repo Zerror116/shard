@@ -39,8 +39,13 @@ function init(windowGetter, statusReporter) {
     if (manual) dialog.showMessageBox(getWin(), { message: `У тебя последняя версия (${app.getVersion()}).` });
     manual = false;
   });
-  autoUpdater.on('update-available', (info) => report({ text: `Доступно обновление ${info.version} — скачиваю…` }));
-  autoUpdater.on('download-progress', (p) => report({ text: `Скачиваю обновление: ${Math.round(p.percent)}%` }));
+  // Тексты на панели короткие, подробности — во всплывающей подсказке
+  let version = '';
+  autoUpdater.on('update-available', (info) => {
+    version = info.version;
+    report({ text: 'Обновление…', title: `Доступен Shard ${version} — скачиваю в фоне` });
+  });
+  autoUpdater.on('download-progress', (p) => report({ text: `Обновление ${Math.round(p.percent)}%`, title: `Скачиваю Shard ${version}` }));
   autoUpdater.on('error', (err) => {
     report({ text: '' });
     if (manual) dialog.showMessageBox(getWin(), { type: 'error', message: 'Не удалось проверить обновления', detail: String(err?.message || err) });
@@ -49,7 +54,7 @@ function init(windowGetter, statusReporter) {
   autoUpdater.on('update-downloaded', (info) => {
     ready = true;
     manual = false;
-    report({ text: `⟳ Перезапустить и обновить до ${info.version}`, ready: true });
+    report({ text: 'Перезапустить', title: `Shard ${info.version} скачан. Нажми — Shard закроется, обновится и откроется сам`, ready: true });
   });
 
   check(false);
@@ -72,7 +77,7 @@ let installing = false;
 function install() {
   if (!ready || installing) return;
   installing = true;
-  report({ text: 'Устанавливаю обновление — Shard откроется сам…' });
+  report({ text: 'Обновляю…', title: 'Shard закроется, обновится и откроется сам' });
   setTimeout(() => {
     app.removeAllListeners('window-all-closed');
     for (const w of BrowserWindow.getAllWindows()) w.destroy();

@@ -31,7 +31,11 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 
 function registerPages() {
   protocol.handle('shard', async (req) => {
-    const notFound = () => new Response('Нет такой страницы', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    const notFound = () => new Response(
+      '<!DOCTYPE html><meta charset="utf-8"><title>Нет такой страницы</title>' +
+      '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#16171b;color:#9a9aa6;font:16px Segoe UI,system-ui,sans-serif">Нет такой страницы',
+      { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+    );
     const { host, pathname } = new URL(req.url);
     if (!PAGES.includes(host)) return notFound();
     let rel = decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html';
@@ -73,11 +77,20 @@ function startUrl() {
   return s.startPage === 'custom' && s.customUrl ? toUrl(s.customUrl) : NEWTAB_URL;
 }
 
-function makeView() {
+// Фон вкладки, пока страница не нарисовалась: у страниц Shard тёмный (без белой вспышки),
+// у сайтов белый — сайты без своего фона рассчитаны на белый.
+const PAGE_BG = '#16171b';
+const setViewBackground = (view, url) => view.setBackgroundColor(isShardUrl(url) ? PAGE_BG : '#ffffff');
+
+function makeView(url) {
   const view = new WebContentsView({
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(PAGES_DIR, 'preload.js') },
   });
   const wc = view.webContents;
+  setViewBackground(view, url);
+  wc.on('did-start-navigation', (e) => {
+    if (e.isMainFrame && !e.isSameDocument) setViewBackground(view, e.url);
+  });
 
   // Ссылки «в новом окне» открываем новой вкладкой. Сайтам внутренние страницы не открываем.
   wc.setWindowOpenHandler(({ url }) => {
@@ -99,7 +112,7 @@ function makeView() {
 
 function createTab(url = startUrl()) {
   const id = nextId++;
-  const view = makeView();
+  const view = makeView(url);
   tabs.set(id, { view, lastActive: Date.now(), sleep: null });
   view.webContents.loadURL(url);
   activateTab(id);
@@ -154,7 +167,7 @@ function sleepTab(id) {
 function wakeTab(tab) {
   const { url, entries, index } = tab.sleep;
   tab.sleep = null;
-  tab.view = makeView();
+  tab.view = makeView(url);
   const wc = tab.view.webContents;
   const load = () => wc.loadURL(url || startUrl());
   if (entries.length) wc.navigationHistory.restore({ entries, index }).catch(load);

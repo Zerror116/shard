@@ -7,31 +7,44 @@
   --accent: #7c5cff;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* иначе display из правил ниже перебивает hidden */
 html, body { margin: 0; height: 84px; overflow: hidden; background: var(--bg); color: var(--text); font: 13px "Segoe UI", system-ui, sans-serif; user-select: none; }
-button { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; border-radius: 6px; }
+button { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; border-radius: 6px; padding: 0; }
 button:hover:not(:disabled) { background: var(--bg3); }
 button:disabled { color: #55555f; cursor: default; }
 
+/* Значки — линии одной толщины, цвет берут от кнопки */
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+svg.filled { fill: currentColor; stroke: none; }
+
 #tabbar { height: 36px; display: flex; align-items: flex-end; padding: 0 6px; gap: 4px; }
-#tabs { display: flex; gap: 2px; overflow: hidden; min-width: 0; }
-.tab { display: flex; align-items: center; gap: 6px; width: 200px; min-width: 60px; height: 30px; padding: 0 6px 0 10px; background: var(--bg); border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; flex-shrink: 1; }
+/* Вкладки не вылезают за край: лишние прокручиваются колёсиком мыши */
+#tabs { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; min-width: 0; scrollbar-width: none; }
+#tabs::-webkit-scrollbar { display: none; }
+.tab { display: flex; align-items: center; gap: 6px; width: 200px; min-width: 90px; height: 30px; padding: 0 4px 0 10px; background: var(--bg); border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; flex-shrink: 1; }
 .tab:hover { background: var(--bg2); }
 .tab.active { background: var(--bg2); color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
-.tab .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tab .close { width: 20px; height: 20px; line-height: 18px; padding: 0; font-size: 14px; }
+.tab .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab .close { width: 22px; height: 22px; display: grid; place-items: center; flex-shrink: 0; color: var(--muted); }
+.tab .close svg { width: 14px; height: 14px; }
+.tab .close:hover { color: var(--text); }
 .tab.loading .title::before { content: "● "; color: var(--accent); }
 .tab.sleeping { opacity: 0.55; }
 .tab.sleeping .title::before { content: "💤 "; }
-#new-tab { width: 30px; height: 28px; font-size: 18px; margin-bottom: 1px; }
+#new-tab { width: 30px; height: 28px; margin-bottom: 1px; display: grid; place-items: center; flex-shrink: 0; }
 
 #navbar { height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: var(--bg2); }
-#navbar > button { width: 34px; height: 34px; font-size: 16px; }
-#address-form { flex: 1; }
+#navbar > .icon { width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; }
+#address-form { flex: 1; min-width: 0; }
 #address { width: 100%; height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: 17px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; outline: none; }
 #address:focus { border-color: var(--accent); }
-#update-status { height: 30px; padding: 0 10px; color: var(--muted); font-size: 12px; white-space: nowrap; cursor: default; }
-#update-status.ready { background: var(--accent); color: #fff; cursor: pointer; }
-#update-status.ready:hover { background: var(--accent); filter: brightness(1.15); }
-#module-buttons { display: flex; gap: 2px; }
-#module-buttons button { height: 34px; min-width: 34px; padding: 0 8px; font-size: 15px; }
 
+/* Обновление: компактная плашка, полный текст — в подсказке */
+#update-status { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; flex-shrink: 0; white-space: nowrap; color: var(--muted); font-size: 12px; cursor: default; border-radius: 16px; }
+#update-status svg { width: 15px; height: 15px; }
+#update-status:hover { background: none; }
+#update-status.ready { background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+#update-status.ready:hover { background: var(--accent); filter: brightness(1.12); }
+
+#module-buttons { display: flex; gap: 2px; flex-shrink: 0; }
+#module-buttons button { height: 34px; min-width: 34px; padding: 0 8px; font-size: 15px; white-space: nowrap; }
