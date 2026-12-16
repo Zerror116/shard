@@ -34,5 +34,8 @@ git add -A
 git commit -m "Версия $VERSION"
 git push
 gh release create "v$VERSION" dist/Shard-Setup.exe "dist/Shard-Update-$VERSION.exe" "dist/Shard-Update-$VERSION.exe.blockmap" dist/latest.yml \
-  --title "Shard $VERSION" --notes "$NOTES"
+  --title "Shard $VERSION" --notes "$(printf '%s\n\n%s\n\n%s' \
+    "**Скачать: [Shard-Setup.exe](https://github.com/Zerror116/shard/releases/latest/download/Shard-Setup.exe)** — установщик." \
+    "Файл \`Shard-Update-…exe\` нужен для автообновления, запускать его вручную не нужно." \
+    "$NOTES")"
 echo "Готово: Shard $VERSION выложен. ПК обновится при следующем запуске браузера."
