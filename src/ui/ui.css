@@ -1,0 +1,33 @@
+:root {
+  --bg: #1e1f24;
+  --bg2: #2a2b32;
+  --bg3: #35363e;
+  --text: #e8e8ee;
+  --muted: #9a9aa6;
+  --accent: #7c5cff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 84px; overflow: hidden; background: var(--bg); color: var(--text); font: 13px "Segoe UI", system-ui, sans-serif; user-select: none; }
+button { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; border-radius: 6px; }
+button:hover:not(:disabled) { background: var(--bg3); }
+button:disabled { color: #55555f; cursor: default; }
+
+#tabbar { height: 36px; display: flex; align-items: flex-end; padding: 0 6px; gap: 4px; }
+#tabs { display: flex; gap: 2px; overflow: hidden; min-width: 0; }
+.tab { display: flex; align-items: center; gap: 6px; width: 200px; min-width: 60px; height: 30px; padding: 0 6px 0 10px; background: var(--bg); border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; flex-shrink: 1; }
+.tab:hover { background: var(--bg2); }
+.tab.active { background: var(--bg2); color: var(--text); }
+.tab .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab .close { width: 20px; height: 20px; line-height: 18px; padding: 0; font-size: 14px; }
+.tab.loading .title::before { content: "● "; color: var(--accent); }
+#new-tab { width: 30px; height: 28px; font-size: 18px; margin-bottom: 1px; }
+
+#navbar { height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: var(--bg2); }
+#navbar > button { width: 34px; height: 34px; font-size: 16px; }
+#address-form { flex: 1; }
+#address { width: 100%; height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: 17px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; outline: none; }
+#address:focus { border-color: var(--accent); }
+#update-status { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#module-buttons { display: flex; gap: 2px; }
+#module-buttons button { height: 34px; min-width: 34px; padding: 0 8px; font-size: 15px; }
+

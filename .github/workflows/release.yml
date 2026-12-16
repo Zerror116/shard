@@ -1,0 +1,24 @@
+# Собирает установщик для Windows и выкладывает его в GitHub Releases,
+# когда в репозиторий отправлен тег вида v0.2.0.
+# Установленный Shard сам найдёт этот релиз и обновится.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run release:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

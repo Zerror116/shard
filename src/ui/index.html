@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Shard</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <div id="tabbar">
+    <div id="tabs"></div>
+    <button id="new-tab" title="Новая вкладка (Ctrl+T)">+</button>
+  </div>
+  <div id="navbar">
+    <button id="back" title="Назад (Alt+←)">←</button>
+    <button id="forward" title="Вперёд (Alt+→)">→</button>
+    <button id="reload" title="Обновить (F5)">⟳</button>
+    <form id="address-form">
+      <input id="address" type="text" spellcheck="false" placeholder="Адрес или поиск">
+    </form>
+    <span id="update-status"></span>
+    <div id="module-buttons"></div>
+    <button id="menu-btn" title="Меню">⋮</button>
+  </div>
+  <script src="ui.js"></script>
+</body>
+</html>

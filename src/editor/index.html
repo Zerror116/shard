@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Shard — Модули</title>
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <aside>
+    <h2>Модули</h2>
+    <ul id="list"></ul>
+    <button id="add" class="primary">+ Новый модуль</button>
+    <button id="folder">Открыть папку модулей</button>
+  </aside>
+  <main>
+    <div id="empty">Выбери модуль слева или создай новый.</div>
+    <form id="form" hidden>
+      <div class="row">
+        <label class="grow">Название<input id="name" required></label>
+        <label class="check"><input id="enabled" type="checkbox"> Включён</label>
+      </div>
+      <label>Где работает скрипт страницы — по одному шаблону в строке
+        <small>Пример: <code>*://*.youtube.com/*</code> · <code>*</code> — на всех сайтах · пусто — нигде</small>
+        <textarea id="matches" rows="3" spellcheck="false"></textarea>
+      </label>
+      <label>Скрипт страницы — запускается сам, когда открывается подходящий сайт
+        <textarea id="pageScript" class="code" rows="10" spellcheck="false"></textarea>
+      </label>
+      <label>Кнопка на панели — значок или короткий текст (пусто — без кнопки)
+        <input id="buttonLabel" placeholder="Например: 🌙 или Скачать">
+      </label>
+      <label>Скрипт кнопки — запускается на текущей странице по нажатию
+        <textarea id="buttonScript" class="code" rows="8" spellcheck="false"></textarea>
+      </label>
+      <div class="row actions">
+        <button type="submit" class="primary">Сохранить (Ctrl+S)</button>
+        <button type="button" id="save-reload">Сохранить и обновить вкладку</button>
+        <span id="status"></span>
+        <button type="button" id="delete" class="danger">Удалить</button>
+      </div>
+    </form>
+  </main>
+  <script src="editor.js"></script>
+</body>
+</html>

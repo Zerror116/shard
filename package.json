@@ -1,0 +1,52 @@
+{
+  "name": "shard",
+  "productName": "Shard",
+  "version": "0.1.0",
+  "description": "Shard — браузер, который собирается из модулей-осколков",
+  "main": "src/main.js",
+  "author": "Zerror116",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win --x64",
+    "release:win": "electron-builder --win --x64 --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.zerror116.shard",
+    "productName": "Shard",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Shard-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Zerror116",
+        "repo": "shard"
+      }
+    ]
+  }
+}
