@@ -1,7 +1,8 @@
 // Рисует графику Shard без сторонних библиотек:
-//   build/icon.ico            — значок приложения и установщика (7 размеров)
+//   build/icon.ico            — значок приложения (и тихого установщика для обновлений)
+//   build/setup/setup.ico     — значок установщика Shard-Setup.exe: кристалл со стрелкой «скачать»
 //   build/setup/logo-N.bmp    — кристалл на тёмном фоне для окна установщика (под разные масштабы экрана)
-//   build/setup/preview.png   — превью значка
+//   build/setup/preview.png, setup-preview.png — превью значков
 // Запуск: node scripts/make-art.js
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +47,16 @@ function inRoundRect(x, y, size, r) {
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r && x >= 0 && y >= 0 && x <= size && y <= size;
 }
 
+// Значок «скачать» в правом нижнем углу (для значка установщика)
+const BADGE = { cx: 182, cy: 182, ring: 58, r: 50 };
+const ARROW = [
+  [[173, 148], [191, 148], [191, 180], [173, 180]], // стержень
+  [[152, 176], [212, 176], [182, 208]], // наконечник
+  [[156, 214], [208, 214], [208, 222], [156, 222]], // черта «на диск»
+];
+
 // mode 'icon': кристалл на скруглённом квадрате, прозрачные углы
+// mode 'setup': то же со стрелкой «скачать»
 // mode 'logo': кристалл с мягким свечением на сплошном фоне BG (для BMP без прозрачности)
 function render(size, mode) {
   const S = 4, k = 256 / size, list = crystal();
@@ -57,7 +67,7 @@ function render(size, mode) {
       for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
         const X = (x + (sx + 0.5) / S) * k, Y = (y + (sy + 0.5) / S) * k;
         let c = null;
-        if (mode === 'icon') {
+        if (mode === 'icon' || mode === 'setup') {
           if (inRoundRect(X, Y, 256, 58)) {
             const t = Y / 256;
             c = [Math.round(0x2c * (1 - t) + 0x14 * t), Math.round(0x26 * (1 - t) + 0x12 * t), Math.round(0x48 * (1 - t) + 0x22 * t), 255];
@@ -69,6 +79,15 @@ function render(size, mode) {
           c = [Math.round(BG[0] + (0x7c - BG[0]) * glow), Math.round(BG[1] + (0x5c - BG[1]) * glow), Math.round(BG[2] + (0xff - BG[2]) * glow), 255];
         }
         for (const s of list) if (inPoly(X, Y, s.poly)) c = s.color;
+        if (mode === 'setup') {
+          const d = Math.hypot(X - BADGE.cx, Y - BADGE.cy);
+          if (d <= BADGE.ring) c = [0x17, 0x13, 0x28, 255]; // тёмная обводка отделяет значок от кристалла
+          if (d <= BADGE.r) {
+            const t = (Y - (BADGE.cy - BADGE.r)) / (2 * BADGE.r);
+            c = [Math.round(0x9a * (1 - t) + 0x6a * t), Math.round(0x80 * (1 - t) + 0x4a * t), Math.round(0xff * (1 - t) + 0xe6 * t), 255];
+          }
+          for (const a of ARROW) if (inPoly(X, Y, a)) c = [255, 255, 255, 255];
+        }
         if (c) { r += c[0] * c[3]; g += c[1] * c[3]; b += c[2] * c[3]; a += c[3]; }
       }
       const i = (y * size + x) * 4, n = S * S;
@@ -91,8 +110,8 @@ function icoFrame(size, rgba) {
   return Buffer.concat([header, pixels, Buffer.alloc(Math.ceil(size / 32) * 4 * size)]);
 }
 
-function writeIco(file, sizes) {
-  const images = sizes.map((s) => icoFrame(s, render(s, 'icon')));
+function writeIco(file, sizes, mode) {
+  const images = sizes.map((s) => icoFrame(s, render(s, mode)));
   const dir = Buffer.alloc(6); dir.writeUInt16LE(1, 2); dir.writeUInt16LE(sizes.length, 4);
   let offset = 6 + 16 * sizes.length;
   const entries = sizes.map((s, i) => {
@@ -131,12 +150,16 @@ function writePng(file, size, rgba) {
 
 const setupDir = path.join(ROOT, 'build', 'setup');
 fs.mkdirSync(setupDir, { recursive: true });
-writeIco(path.join(ROOT, 'build', 'icon.ico'), [16, 24, 32, 48, 64, 128, 256]);
+const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
+writeIco(path.join(ROOT, 'build', 'icon.ico'), ICO_SIZES, 'icon');
+writeIco(path.join(setupDir, 'setup.ico'), ICO_SIZES, 'setup');
 // Логотип 96 логических пикселей для масштабов экрана 100/125/150/175/200%
 for (const scale of [100, 125, 150, 175, 200]) {
   const size = Math.round((96 * scale) / 100);
   writeBmp(path.join(setupDir, `logo-${scale}.bmp`), size, render(size, 'logo'));
 }
 writePng(path.join(setupDir, 'preview.png'), 256, render(256, 'icon'));
+writePng(path.join(setupDir, 'setup-preview.png'), 256, render(256, 'setup'));
+writePng(path.join(setupDir, 'setup-preview-32.png'), 32, render(32, 'setup'));
 writePng(path.join(setupDir, 'logo-preview.png'), 192, render(192, 'logo'));
 console.log('Графика готова');

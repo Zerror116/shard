@@ -16,15 +16,16 @@ XPStyle on
 !include LogicLib.nsh
 !include nsDialogs.nsh
 !include WinMessages.nsh
+!include FileFunc.nsh
 
 !define APP_GUID "cef3a29b-954a-5d3c-80cc-88a680e76ceb" ; ID установки Shard (com.zerror116.shard)
 !define WIN_W 520 ; размер окна в пикселях при масштабе 100%
-!define WIN_H 380
+!define WIN_H 400
 
 Name "Shard"
 Caption "Установка Shard"
 OutFile "${OUTFILE}"
-Icon "../icon.ico"
+Icon "setup.ico" ; свой значок установщика (у приложения — build/icon.ico)
 BrandingText " "
 ShowInstDetails nevershow
 
@@ -44,7 +45,7 @@ Var LogoImg
 Var Btn
 Var Fill      ; полоска прогресса: заполненная часть
 Var Rest      ; и незаполненная
-Var Status
+Var Status    ; строка состояния
 Var TrackX
 Var TrackY
 Var TrackW
@@ -54,11 +55,15 @@ Var State     ; idle / running / done
 Var Proc      ; процесс внутреннего установщика
 Var DoneTicks
 Var ShardExe
+Var InstPath  ; куда ставить Shard
+Var PathLabel
+Var FolderLink
 Var FontTitle
 Var FontSub
 Var FontBtn
 Var FontStatus
 Var FontSmall
+Var FontLink
 
 ; OUT = BASE * Scale / 100
 !macro Scaled OUT BASE
@@ -93,6 +98,11 @@ Function .onInit
   IntOp $Scale $Scale / 96
   ${If} $Scale < 100
     StrCpy $Scale 100
+  ${EndIf}
+  ; папка: там, где Shard уже стоит, иначе обычное место программ пользователя
+  ReadRegStr $InstPath HKCU "Software\${APP_GUID}" "InstallLocation"
+  ${If} $InstPath == ""
+    StrCpy $InstPath "$LOCALAPPDATA\Programs\Shard"
   ${EndIf}
 FunctionEnd
 
@@ -174,6 +184,7 @@ Function PageCreate
   CreateFont $FontBtn "Segoe UI" 11 600
   CreateFont $FontStatus "Segoe UI" 10 400
   CreateFont $FontSmall "Segoe UI" 8 400
+  CreateFont $FontLink "Segoe UI" 9 400 /UNDERLINE
 
   ; логотип: картинка под ближайший масштаб экрана
   SetOutPath $PLUGINSDIR
@@ -243,9 +254,34 @@ Function PageCreate
   SetCtlColors $Rest "2a2b32" "2a2b32"
   ShowWindow $Rest ${SW_HIDE}
 
-  !insertmacro Scaled $3 298
+  ; строка состояния (во время установки и при ошибке) и на её месте — путь к папке
+  !insertmacro Scaled $3 304
   !insertmacro Scaled $4 22
   !insertmacro CenteredLabel $Status $3 $4 "" $FontStatus "9a9aa6"
+  ShowWindow $Status ${SW_HIDE}
+  !insertmacro Scaled $1 40
+  IntOp $2 $CW - $1
+  IntOp $2 $2 - $1
+  ${NSD_CreateLabel} $1 $3 $2 $4 ""
+  Pop $PathLabel
+  ${NSD_AddStyle} $PathLabel ${SS_CENTER}
+  ${NSD_AddStyle} $PathLabel ${SS_PATHELLIPSIS} ; длинный путь сокращается многоточием в середине
+  SendMessage $PathLabel ${WM_SETFONT} $FontStatus 1
+  SetCtlColors $PathLabel "9a9aa6" "1e1f24"
+  Call UpdatePath
+
+  ; ссылка «Изменить папку»
+  !insertmacro Scaled $1 160
+  IntOp $2 $CW - $1
+  IntOp $2 $2 / 2
+  !insertmacro Scaled $3 328
+  !insertmacro Scaled $4 20
+  ${NSD_CreateLabel} $2 $3 $1 $4 "Изменить папку"
+  Pop $FolderLink
+  ${NSD_AddStyle} $FolderLink ${SS_CENTER}
+  SendMessage $FolderLink ${WM_SETFONT} $FontLink 1
+  SetCtlColors $FolderLink "9d85ff" "1e1f24"
+  ${NSD_OnClick} $FolderLink OnChangeFolder
 
   !insertmacro Scaled $3 16
   !insertmacro Scaled $4 18
@@ -267,11 +303,27 @@ Function OnInstall
   ${If} $State != "idle"
     Return
   ${EndIf}
+  ; можно ли писать в выбранную папку (без прав администратора — не везде)
+  ClearErrors
+  CreateDirectory $InstPath
+  FileOpen $0 "$InstPath\shard-write-test.tmp" w
+  ${If} ${Errors}
+    RMDir $InstPath ; только если пустая
+    StrCpy $R9 "Нет доступа к этой папке — выбери другую."
+    Call ShowError
+    Return
+  ${EndIf}
+  FileClose $0
+  Delete "$InstPath\shard-write-test.tmp"
+
   StrCpy $State "running"
   StrCpy $Progress 0
   ShowWindow $Btn ${SW_HIDE}
+  ShowWindow $PathLabel ${SW_HIDE}
+  ShowWindow $FolderLink ${SW_HIDE}
   SetCtlColors $Status "9a9aa6" "1e1f24"
   ${NSD_SetText} $Status "Подготовка…"
+  ShowWindow $Status ${SW_SHOW}
   Call DrawProgress
   ShowWindow $Fill ${SW_SHOW}
   ShowWindow $Rest ${SW_SHOW}
@@ -280,12 +332,16 @@ Function OnInstall
   ; достаём внутренний установщик и запускаем его тихо
   SetOutPath $PLUGINSDIR
   File "/oname=$PLUGINSDIR\shard-update.exe" "${INNER}"
-  ; SHELLEXECUTEINFO с флагом SEE_MASK_NOCLOSEPROCESS, чтобы следить за процессом
-  System::Call '*(&l4, i 0x40, p $HWNDPARENT, t "open", t "$PLUGINSDIR\shard-update.exe", t "/S", p 0, i 0, p 0, p 0, p 0, p 0, i 0, p 0, p 0) p .r1'
-  System::Call 'shell32::ShellExecuteEx(p r1) i .r2'
+  ; SHELLEXECUTEINFOW: SEE_MASK_NOCLOSEPROCESS (следить за процессом) | SEE_MASK_FLAG_NO_UI (ошибки покажем сами).
+  ; /D= — папка установки, по правилам NSIS последним параметром и без кавычек.
+  ; Функции со строками вызывать только с «W» на конце: shell32 отдаёт ShellExecuteEx без буквы
+  ; как ANSI-версию, и она читает путь «E:\…» в юникоде как «E».
+  System::Call '*(&l4, i 0x440, p $HWNDPARENT, w "open", w "$PLUGINSDIR\shard-update.exe", w "/S /D=$InstPath", p 0, i 0, p 0, p 0, p 0, p 0, i 0, p 0, p 0) p .r1'
+  System::Call 'shell32::ShellExecuteExW(p r1) i .r2 ?e'
+  Pop $3 ; код ошибки Windows
   ${If} $2 = 0
     System::Free $1
-    StrCpy $R9 "Не удалось запустить установку. Нажми «Повторить»."
+    StrCpy $R9 "Не удалось запустить установку (ошибка $3). Нажми «Повторить»."
     Call ShowFailed
     Return
   ${EndIf}
@@ -303,11 +359,7 @@ Function OnTick
       ; установщик закончил
       System::Call 'kernel32::GetExitCodeProcess(p $Proc, *i .r1)'
       System::Call 'kernel32::CloseHandle(p $Proc)'
-      ReadRegStr $2 HKCU "Software\${APP_GUID}" "InstallLocation"
-      ${If} $2 == ""
-        StrCpy $2 "$LOCALAPPDATA\Programs\shard"
-      ${EndIf}
-      StrCpy $ShardExe "$2\Shard.exe"
+      StrCpy $ShardExe "$InstPath\Shard.exe"
       ${If} $1 = 0
       ${AndIf} ${FileExists} $ShardExe
         StrCpy $State "done"
@@ -357,7 +409,7 @@ Function DrawProgress
   System::Call 'user32::SetWindowPos(p $Rest, p 0, i r2, i $TrackY, i r1, i $TrackH, i 0x14)'
 FunctionEnd
 
-; Ошибка: текст в $R9, снова показываем кнопку
+; Установка не удалась: текст в $R9, снова показываем кнопку
 Function ShowFailed
   ${NSD_KillTimer} OnTick
   StrCpy $State "idle"
@@ -365,6 +417,45 @@ Function ShowFailed
   ShowWindow $Rest ${SW_HIDE}
   ${NSD_SetText} $Btn "Повторить"
   ShowWindow $Btn ${SW_SHOW}
+  Call ShowError
+FunctionEnd
+
+; Красный текст $R9 на месте пути к папке; папку можно сменить
+Function ShowError
+  ShowWindow $PathLabel ${SW_HIDE}
   SetCtlColors $Status "ff6b6b" "1e1f24"
   ${NSD_SetText} $Status $R9
+  ShowWindow $Status ${SW_SHOW}
+  ShowWindow $FolderLink ${SW_SHOW}
+FunctionEnd
+
+Function UpdatePath
+  ${NSD_SetText} $PathLabel "Папка: $InstPath"
+FunctionEnd
+
+; «Изменить папку»: внутри выбранной папки ставим в подпапку Shard.
+; Это важно: удаление Shard стирает свою папку целиком, и чужие файлы в ней пропали бы.
+Function OnChangeFolder
+  Pop $0
+  ${If} $State != "idle"
+    Return
+  ${EndIf}
+  nsDialogs::SelectFolderDialog "Куда установить Shard? Внутри появится папка Shard." "$InstPath"
+  Pop $0
+  ${If} $0 == "error"
+  ${OrIf} $0 == ""
+    Return
+  ${EndIf}
+  StrCpy $1 $0 1 -1 ; у корня диска путь кончается на «\» (E:\)
+  ${If} $1 == "\"
+    StrCpy $0 $0 -1
+  ${EndIf}
+  ${GetFileName} $0 $1
+  ${If} $1 != "Shard" ; сравнение без учёта регистра
+    StrCpy $0 "$0\Shard"
+  ${EndIf}
+  StrCpy $InstPath $0
+  Call UpdatePath
+  ShowWindow $Status ${SW_HIDE}
+  ShowWindow $PathLabel ${SW_SHOW}
 FunctionEnd
