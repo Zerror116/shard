@@ -40,7 +40,8 @@
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
-      "artifactName": "Shard-Setup-${version}.${ext}"
+      "artifactName": "Shard-Setup-${version}.${ext}",
+      "include": "build/installer.nsh"
     },
     "publish": [
       {

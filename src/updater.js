@@ -2,7 +2,7 @@
 // Проверяет при запуске, скачивает в фоне и показывает кнопку «Перезапустить и обновить».
 // Если кнопку не нажать — обновление поставится при закрытии браузера.
 // Работает только в установленной версии (не при `npm start`).
-const { app, dialog } = require('electron');
+const { app, dialog, BrowserWindow } = require('electron');
 const { autoUpdater } = require('electron-updater');
 
 let getWin = () => null;
@@ -49,9 +49,15 @@ function check(isManual) {
   autoUpdater.checkForUpdates().catch(() => {});
 }
 
-// Тихая установка и запуск новой версии
+// Тихая установка и запуск новой версии.
+// Сначала уничтожаем все окна, чтобы процессы Shard успели завершиться до старта установщика.
 function install() {
-  if (ready) autoUpdater.quitAndInstall(true, true);
+  if (!ready) return;
+  setImmediate(() => {
+    app.removeAllListeners('window-all-closed');
+    for (const w of BrowserWindow.getAllWindows()) w.destroy();
+    autoUpdater.quitAndInstall(true, true);
+  });
 }
 
 module.exports = { init, check, install };
